@@ -1,0 +1,509 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+        "Noto Color Emoji";
+
+    /* Monospace untuk label teknis: memberi nuansa rekayasa tanpa ornamen tambahan */
+    --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* Palet navy: dasar identitas visual publik & admin */
+    --color-ink: #0a1a3c;
+    --color-ink-soft: #16305f;
+    --color-ink-deep: #050e24;
+    --color-ink-muted: #56658a;
+    --color-mist: #f1f4fb;
+    --color-mist-deep: #e6ecf8;
+    --color-line: #d6deee;
+
+    /* Aksen kontras tinggi di atas navy maupun putih */
+    --color-volt: #2f5cff;
+    --color-volt-deep: #1b3fd6;
+    --color-aqua: #35e0f0;
+    --color-flare: #ffb020;
+
+    --animate-float-soft: float-soft 7s ease-in-out infinite;
+    --animate-aurora: aurora-pan 22s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-pan {
+    0% {
+        background-position: 0% 0%, 100% 0%, 50% 100%, 0 0;
+    }
+    50% {
+        background-position: 32% 22%, 68% 26%, 28% 68%, 0 0;
+    }
+    100% {
+        background-position: 12% 42%, 92% 8%, 72% 92%, 0 0;
+    }
+}
+
+@keyframes float-soft {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-12px);
+    }
+}
+
+@keyframes node-pulse {
+    0%,
+    100% {
+        stroke-opacity: 0.5;
+    }
+    50% {
+        stroke-opacity: 1;
+    }
+}
+
+@keyframes trace-flow {
+    from {
+        stroke-dashoffset: 28;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes rule-grow {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@theme inline {
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+    --radius: 0.65rem;
+    --background: #ffffff;
+    --foreground: #0a1a3c;
+    --card: #ffffff;
+    --card-foreground: #0a1a3c;
+    --popover: #ffffff;
+    --popover-foreground: #0a1a3c;
+    --primary: #0a1a3c;
+    --primary-foreground: #ffffff;
+    --secondary: #eef2fb;
+    --secondary-foreground: #0a1a3c;
+    --muted: #f1f4fb;
+    --muted-foreground: #56658a;
+    --accent: #e6ecf8;
+    --accent-foreground: #0a1a3c;
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: #d6deee;
+    --input: #cdd7ec;
+    --ring: #16305f;
+    --chart-1: #0a1a3c;
+    --chart-2: #1f3f7d;
+    --chart-3: #3665b8;
+    --chart-4: #6d92dd;
+    --chart-5: #a8c0ef;
+    --radius: 0.625rem;
+    --sidebar: #f5f8fd;
+    --sidebar-foreground: #0a1a3c;
+    --sidebar-primary: #0a1a3c;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e6ecf8;
+    --sidebar-accent-foreground: #0a1a3c;
+    --sidebar-border: #d6deee;
+    --sidebar-ring: #16305f;
+}
+
+.dark {
+    --background: #050e24;
+    --foreground: #eef2fb;
+    --card: #0a1a3c;
+    --card-foreground: #eef2fb;
+    --popover: #0a1a3c;
+    --popover-foreground: #eef2fb;
+    --primary: #8fb2ff;
+    --primary-foreground: #050e24;
+    --secondary: #16305f;
+    --secondary-foreground: #eef2fb;
+    --muted: #10224a;
+    --muted-foreground: #9fb0d4;
+    --accent: #16305f;
+    --accent-foreground: #eef2fb;
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: rgb(255 255 255 / 12%);
+    --input: rgb(255 255 255 / 16%);
+    --ring: #6f93e8;
+    --chart-1: #8fb2ff;
+    --chart-2: #6d92dd;
+    --chart-3: #3665b8;
+    --chart-4: #1f3f7d;
+    --chart-5: #a8c0ef;
+    --sidebar: #071331;
+    --sidebar-foreground: #eef2fb;
+    --sidebar-primary: #8fb2ff;
+    --sidebar-primary-foreground: #050e24;
+    --sidebar-accent: #16305f;
+    --sidebar-accent-foreground: #eef2fb;
+    --sidebar-border: rgb(255 255 255 / 12%);
+    --sidebar-ring: #6f93e8;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+        font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+        color: #1b2b4f;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        text-wrap: balance;
+    }
+
+    p {
+        text-wrap: pretty;
+    }
+}
+
+@layer utilities {
+    .font-editorial {
+        font-family: "Cormorant Garamond", Georgia, serif;
+    }
+
+    .bg-ink-gradient {
+        background-image: linear-gradient(160deg, #0a1a3c 0%, #050e24 62%, #020814 100%);
+    }
+
+    /* Ornamen gorga dipakai sebagai mask agar warnanya mengikuti currentColor.
+       Secara bawaan ornamen tampil utuh/solid. Warna diisi lewat
+       background-image supaya varian meluruh (`fade`) bisa dipakai tanpa
+       bergantung pada `mask-composite`. */
+    .gorga-band {
+        --gorga-fade: 100%;
+        background-color: transparent;
+        background-image: linear-gradient(
+            to bottom,
+            currentColor 0%,
+            currentColor var(--gorga-fade),
+            transparent 100%
+        );
+        -webkit-mask-image: url("/img/gorga-band.png");
+        mask-image: url("/img/gorga-band.png");
+        -webkit-mask-repeat: repeat-x;
+        mask-repeat: repeat-x;
+        -webkit-mask-position: center top;
+        mask-position: center top;
+        -webkit-mask-size: auto 100%;
+        mask-size: auto 100%;
+    }
+
+    /* Varian opsional: ornamen meluruh ke latar */
+    .gorga-band[data-fade="true"] {
+        --gorga-fade: 62%;
+    }
+
+    /* Catatan: jangan tambahkan transform scaleY(-1) di sini. Orientasi gorga
+       bermakna dalam ukiran Batak, jadi ornamen harus selalu tampil tegak
+       sesuai aset aslinya. */
+    .bg-aurora {
+        background-color: var(--color-ink-deep);
+        background-image:
+            radial-gradient(40% 36% at 6% 4%, color-mix(in oklab, var(--color-volt) 40%, transparent) 0%, transparent 70%),
+            radial-gradient(34% 30% at 94% 2%, color-mix(in oklab, var(--color-aqua) 20%, transparent) 0%, transparent 72%),
+            radial-gradient(50% 46% at 82% 98%, color-mix(in oklab, var(--color-volt-deep) 38%, transparent) 0%, transparent 74%),
+            linear-gradient(160deg, #0a1a3c 0%, #050e24 58%, #01050f 100%);
+        background-size: 130% 130%, 125% 125%, 140% 140%, 100% 100%;
+        background-repeat: no-repeat;
+        animation: var(--animate-aurora);
+    }
+
+    .accent-rule {
+        display: inline-block;
+        height: 3px;
+        width: 3.25rem;
+        border-radius: 9999px;
+        background-image: linear-gradient(90deg, var(--color-volt), var(--color-aqua) 55%, var(--color-flare));
+        transform-origin: left;
+        animation: rule-grow 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .hover-lift {
+        transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 420ms ease;
+    }
+
+    .hover-lift:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 26px 50px -26px rgb(10 26 60 / 0.5);
+    }
+
+    .link-underline {
+        position: relative;
+    }
+
+    .link-underline::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        bottom: -6px;
+        height: 2px;
+        border-radius: 9999px;
+        background-image: linear-gradient(90deg, var(--color-volt), var(--color-aqua));
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .link-underline:hover::after,
+    .link-underline:focus-visible::after,
+    .link-underline[data-active="true"]::after {
+        transform: scaleX(1);
+    }
+
+    .text-gradient-volt {
+        background-image: linear-gradient(100deg, #ffffff 0%, #c3d6ff 46%, var(--color-aqua) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
+
+    .btn-volt {
+        background-image: linear-gradient(120deg, var(--color-volt) 0%, var(--color-volt-deep) 52%, var(--color-ink) 100%);
+        background-size: 190% 100%;
+        background-position: 0 0;
+        color: #ffffff;
+        box-shadow: 0 12px 30px -16px rgb(47 92 255 / 0.9);
+        transition: background-position 520ms ease, box-shadow 320ms ease, transform 320ms ease;
+    }
+
+    .btn-volt:hover {
+        background-position: 100% 0;
+        box-shadow: 0 18px 38px -16px rgb(47 92 255 / 1);
+        transform: translateY(-1px);
+    }
+
+    .scroll-progress {
+        transform-origin: left;
+        transform: scaleX(var(--scroll-progress, 0));
+        background-image: linear-gradient(90deg, var(--color-volt), var(--color-aqua) 55%, var(--color-flare));
+        transition: transform 120ms linear;
+    }
+
+    .public-shell {
+        @apply min-h-screen bg-white text-[#1b2b4f];
+    }
+
+    .public-container {
+        @apply mx-auto w-full max-w-7xl px-4 sm:px-5 md:px-8 lg:px-10;
+    }
+
+    /* Jarak antar-section dipadatkan di layar HP supaya halaman tidak memanjang */
+    .public-section {
+        @apply py-10 sm:py-16 md:py-24;
+    }
+
+    /* Label bagian memakai monospace supaya terbaca sebagai penanda teknis,
+       bukan sekadar teks kecil. */
+    .public-kicker {
+        font-family: var(--font-mono);
+        @apply text-[0.6rem] font-medium tracking-[0.18em] uppercase sm:text-[0.7rem] sm:tracking-[0.22em];
+    }
+
+    /* --- Elemen teknis -------------------------------------------------
+       Semuanya bergaris rambut dan berkontras rendah. Tujuannya memberi
+       kesan presisi rekayasa, bukan menarik perhatian ke dirinya sendiri. */
+
+    /* Kertas milimeter yang nyaris tak terlihat. */
+    .tech-grid {
+        background-image:
+            linear-gradient(to right, color-mix(in oklab, var(--color-ink) 18%, transparent) 1px, transparent 1px),
+            linear-gradient(to bottom, color-mix(in oklab, var(--color-ink) 7%, transparent) 1px, transparent 1px);
+        background-size: 48px 48px;
+    }
+
+    /* Versi gelap, dipakai di atas latar navy. */
+    .tech-grid-invert {
+        background-image:
+            linear-gradient(to right, rgb(255 255 255 / 16%) 1px, transparent 1px),
+            linear-gradient(to bottom, rgb(255 255 255 / 6%) 1px, transparent 1px);
+        background-size: 64px 64px;
+    }
+
+    /* Tanda registrasi gambar teknik di dua sudut. */
+    .tech-frame {
+        position: relative;
+    }
+    .tech-frame::before,
+    .tech-frame::after {
+        content: "";
+        position: absolute;
+        width: 0.75rem;
+        height: 0.75rem;
+        border-color: color-mix(in oklab, var(--color-ink) 50%, transparent);
+        pointer-events: none;
+    }
+    .tech-frame::before {
+        top: 0;
+        left: 0;
+        border-top: 1px solid;
+        border-left: 1px solid;
+    }
+    .tech-frame::after {
+        right: 0;
+        bottom: 0;
+        border-right: 1px solid;
+        border-bottom: 1px solid;
+    }
+
+    /* Tanda sudut pada gambar: empat siku putih tipis, khas gambar teknik.
+       Digambar dengan satu elemen lewat gradien agar tidak menambah markup. */
+    .tech-corner {
+        opacity: 0.85;
+        background:
+            linear-gradient(to right, white 0 14px, transparent 14px) top left / 100% 1px no-repeat,
+            linear-gradient(to bottom, white 0 14px, transparent 14px) top left / 1px 100% no-repeat,
+            linear-gradient(to left, white 0 14px, transparent 14px) top right / 100% 1px no-repeat,
+            linear-gradient(to bottom, white 0 14px, transparent 14px) top right / 1px 100% no-repeat,
+            linear-gradient(to right, white 0 14px, transparent 14px) bottom left / 100% 1px no-repeat,
+            linear-gradient(to top, white 0 14px, transparent 14px) bottom left / 1px 100% no-repeat,
+            linear-gradient(to left, white 0 14px, transparent 14px) bottom right / 100% 1px no-repeat,
+            linear-gradient(to top, white 0 14px, transparent 14px) bottom right / 1px 100% no-repeat;
+    }
+
+    /* Garis rambut dengan simpul di pangkalnya, seperti titik sambung pada diagram. */
+    .tech-rule {
+        position: relative;
+        height: 1px;
+        background: color-mix(in oklab, var(--color-ink) 30%, transparent);
+    }
+    .tech-rule::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 5px;
+        height: 5px;
+        transform: translate(0, -50%);
+        border: 1px solid var(--color-volt);
+        background: var(--background);
+    }
+
+    /* Denyut pelan pada simpul diagram. Sengaja lambat dan tipis supaya
+       terbaca sebagai detak sistem, bukan animasi yang menarik perhatian. */
+    .tech-node-pulse {
+        animation: node-pulse 4.5s ease-in-out infinite;
+    }
+
+    /* Garis putus yang bergerak perlahan: kesan aliran data. */
+    .tech-trace {
+        animation: trace-flow 3.5s linear infinite;
+    }
+
+    /* Specificity 0 agar warna kicker mudah ditimpa utility di atas latar gelap */
+    :where(.public-kicker) {
+        color: var(--color-volt-deep);
+    }
+
+    .public-link {
+        @apply inline-flex items-center gap-2 text-sm font-semibold text-ink transition hover:text-volt-deep focus-visible:ring-2 focus-visible:ring-volt focus-visible:ring-offset-2 focus-visible:outline-none;
+    }
+
+    .reveal-on-scroll {
+        opacity: 0;
+        transform: translateY(28px) scale(0.985);
+        filter: blur(6px);
+        transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1),
+            transform 720ms cubic-bezier(0.16, 1, 0.3, 1), filter 720ms ease;
+        transition-delay: var(--reveal-delay, 0ms);
+    }
+
+    .reveal-on-scroll.is-visible {
+        opacity: 1;
+        transform: none;
+        filter: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .reveal-on-scroll {
+            opacity: 1;
+            transform: none;
+            filter: none;
+            transition: none;
+        }
+
+        .bg-aurora,
+        .accent-rule,
+        .tech-node-pulse,
+        .tech-trace {
+            animation: none;
+        }
+
+        .hover-lift,
+        .btn-volt,
+        .link-underline::after {
+            transition: none;
+        }
+
+        .hover-lift:hover,
+        .btn-volt:hover {
+            transform: none;
+        }
+    }
+}
