@@ -1,7 +1,7 @@
 services:
-  postgres:
+  s1if-himasti-postgres:
     image: postgres:17
-    container_name: himasti-app-postgres
+    container_name: s1if-himasti-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USERNAME:-himasti}
@@ -21,38 +21,25 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: himasti-app
+    container_name: s1if-himasti-app
     restart: unless-stopped
-<<<<<<< HEAD
-    ports:
-      - "${APP_PORT:-8080}:8080"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    env_file:
-      - .env
-    environment:
-      APP_ENV: ${APP_ENV:-production}
-      DB_CONNECTION: pgsql
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-db_himasti}
-      DB_USERNAME: ${DB_USERNAME:-himasti}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD di .env}
-      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
-=======
->>>>>>> 889f6b799e2477acec8bad8c9ed780b97c882f51
     depends_on:
-      postgres:
+      s1if-himasti-postgres:
         condition: service_healthy
     env_file:
       - path: .env
         required: false
     environment:
-      DB_HOST: himasti-app-postgres
+      APP_ENV: ${APP_ENV:-production}
+      DB_CONNECTION: pgsql
+      DB_HOST: s1if-himasti-postgres
       DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-db_himasti}
+      DB_USERNAME: ${DB_USERNAME:-himasti}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD di .env}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
     ports:
-      - "${APP_PORT}:8000"
+      - "${APP_PORT:-8080}:8000"
     volumes:
       - himasti-app:/app
     extra_hosts:
