@@ -1,23 +1,52 @@
 #!/bin/sh
-set -eu
+set -e
+
+echo "Syncing application code from image to volume..."
+
+# Seed awal jika volume kosong
+if [ ! -f /app/artisan ]; then
+    cp -a /opt/himasti-web/. /app/
+else
+    # Update kode dari image; storage & bootstrap/cache di volume tidak dihapus
+    tar -C /opt/himasti-web \
+        --exclude='./storage' \
+        --exclude='./bootstrap/cache' \
+        --exclude='./.composer' \
+        -cf - . | tar -C /app -xf -
+fi
+
+cd /app
 
 mkdir -p \
-    /var/www/html/storage/app/public \
-    /var/www/html/storage/framework/cache/data \
-    /var/www/html/storage/framework/sessions \
-    /var/www/html/storage/framework/views \
-    /var/www/html/storage/logs
+    storage/app/public \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    bootstrap/cache
 
-php artisan storage:link --force || true
+# Hanya install jika vendor belum ada
+if [ ! -f vendor/autoload.php ]; then
+    echo "Vendor missing in volume, installing Composer packages..."
+    composer install \
+        --no-dev \
+        --no-interaction \
+        --prefer-dist \
+        --optimize-autoloader \
+        --no-scripts
+    composer dump-autoload --optimize
+fi
+
+if [ ! -L public/storage ] && [ ! -e public/storage ]; then
+    php artisan storage:link || true
+fi
 
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     php artisan migrate --force
 fi
 
-if [ "${APP_ENV:-production}" = "production" ] && [ -n "${APP_KEY:-}" ]; then
-    php artisan config:cache
-    php artisan route:cache
-    php artisan view:cache
-fi
+echo "Running optimize:clear && optimize..."
+php artisan optimize:clear
+php artisan optimize
 
-exec "$@"
+exec frankenphp run --config /app/docker/Caddyfile --adapter caddyfile
