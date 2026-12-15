@@ -15,7 +15,7 @@ services:
       timeout: 5s
       retries: 20
     networks:
-      - himasti_net
+      - sdi_network
 
   app:
     build:
@@ -30,7 +30,7 @@ services:
       - path: .env
         required: false
     environment:
-      DB_HOST: postgres
+      DB_HOST: himasti-app-postgres
       DB_PORT: 5432
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
     ports:
@@ -52,12 +52,16 @@ services:
       retries: 12
       start_period: 90s
     networks:
-      - himasti_net
+      - sdi_network
 
 volumes:
   pg_data:
   himasti-app:
 
 networks:
-  himasti_net:
-    driver: bridge
+  # Network bersama untuk semua aplikasi SDI. Dibuat sekali di host:
+  #   docker network create --driver bridge --subnet 10.11.0.0/16 --gateway 10.11.0.1 sdi_network
+  # Jangan memakai subnet 172.x.x.x karena bertabrakan dengan jaringan kampus.
+  sdi_network:
+    external: true
+    name: sdi_network
