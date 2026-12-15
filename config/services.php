@@ -36,7 +36,10 @@ return [
     ],
 
     'oidc' => [
-        'enabled' => filter_var(env('OIDC_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'enabled' => filter_var(
+            env('OIDC_ENABLED', ! empty(env('OIDC_CLIENT_ID', env('SSO_CLIENT_ID')))),
+            FILTER_VALIDATE_BOOLEAN
+        ),
         'issuer' => rtrim((string) env('OIDC_ISSUER', env('SSO_ISSUER', 'https://sdi.del.ac.id/api/openId')), '/'),
         'authorize_url' => env('OIDC_AUTHORIZE_URL', env('SSO_AUTHORIZATION_URL')),
         'token_url' => env('OIDC_TOKEN_URL', env('SSO_TOKEN_URL')),
