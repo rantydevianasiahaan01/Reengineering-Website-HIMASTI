@@ -14,10 +14,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [
+            \App\Http\Middleware\HandleInertiaRequests::class,
+        ]);
+
         $middleware->alias([
             'api.check.auth' => \App\Http\Middleware\ApiCheckTokenMiddleware::class,
             'check.auth' => \App\Http\Middleware\CheckAuthMiddleware::class,
             'handle.inertia' => \App\Http\Middleware\HandleInertiaRequests::class,
+            'anggota.auth' => \App\Http\Middleware\EnsureAnggotaAuthenticated::class,
+            'pengurus.access' => \App\Http\Middleware\EnsurePengurusAccess::class,
         ]);
 
         $middleware->trustProxies(at: '*');

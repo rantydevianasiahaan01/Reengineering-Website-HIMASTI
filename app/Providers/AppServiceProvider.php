@@ -37,5 +37,27 @@ class AppServiceProvider extends ServiceProvider
                     ], 429);
                 });
         });
+
+        \Illuminate\Support\Facades\View::composer('himasti.*', function ($view) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('pengaturan_situs')) {
+                    $view->with('site', \App\Models\PengaturanSitus::aktif());
+                } else {
+                    $view->with('site', new \App\Models\PengaturanSitus(['nama_situs' => 'HIMASTI IT Del']));
+                }
+                $view->with('contactSettings', \App\Models\SiteSetting::allCached());
+                $req = request();
+                if (! $view->offsetExists('currentAnggota')) {
+                    $aid = $req->session()->get('anggota_id');
+                    $view->with('currentAnggota', $aid ? \App\Models\Anggota::find($aid) : null);
+                }
+                if (! $view->offsetExists('currentPengurus')) {
+                    $pid = $req->session()->get('pengurus_id');
+                    $view->with('currentPengurus', $pid ? \App\Models\AkunPengurus::with('divisi')->find($pid) : null);
+                }
+            } catch (\Throwable $e) {
+                $view->with('site', new \App\Models\PengaturanSitus(['nama_situs' => 'HIMASTI IT Del']));
+            }
+        });
     }
 }

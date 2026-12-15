@@ -1,21 +1,15 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-
+<html lang="id">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name', 'Delcom Starter') }}</title>
+    <title inertia>{{ config('app.name', 'Website HIMASTI IT Del') }}</title>
     <link rel="icon" href="/img/himasti-icon.png" />
-
-    <!-- Scripts -->
     @viteReactRefresh
     @vite(['resources/css/app.css', 'resources/js/app.jsx'])
     @inertiaHead
 </head>
-
-<body class="font-sans antialiased">
-    @routes
+<body class="antialiased">
     @inertia
 </body>
-
 </html>

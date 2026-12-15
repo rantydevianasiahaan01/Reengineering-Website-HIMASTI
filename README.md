@@ -1,173 +1,86 @@
-# ITDel Starter APP
+# Website Resmi HIMASTI IT Del
 
-## Logs
+Portal resmi **Himpunan Mahasiswa S1 Informatika (HIMASTI) Institut Teknologi Del**, dibangun menggunakan **Laravel 12**, **React 19**, **Inertia.js**, dan **PostgreSQL** (`db_himasti`), serta terintegrasi dengan **SDI OpenID Connect (PKCE)** dan **Service Users API IT Del**.
 
-### [16-11-2025]
+---
 
--   [Abdullah Ubaid] Inisialisasi proyek
+## Ringkasan Fitur
 
-## Quality Checks
+- **Halaman Publik**: Beranda, Profil & Kepengurusan (BPH, MPH, Divisi, Kabinet), Direktori Anggota & Alumni, Program Kerja, Event & Pendaftaran, Berita & Galeri, HIMASTI Store (informasi katalog), Prestasi Mahasiswa, Pemira, Kalender Akademik, Transparansi Keuangan, Open Recruitment, Aspirasi, Bank Soal & Materi Akademik, serta Kontak & Kerja Sama.
+- **Portal Anggota (`/portal/*`)**: Dashboard, Profil, Event Saya, Aspirasi, Open Recruitment, Bank Soal & Permintaan Tutor, serta Pengajuan Prestasi.
+- **Panel Pengurus (`/admin/*`)**: 19 modul pengelolaan organisasi dengan kontrol akses berbasis peran (RBAC) sisi server (`Super Admin`, `BPH`, `Ketua Divisi`, `Bendahara`, `MPH`, `Panitia Pemira`).
 
-### Composer Audit
+---
 
-Composer Audit adalah perintah Composer yang digunakan untuk memeriksa keamanan paket PHP yang terinstal di proyek.
+## Dokumentasi Terkait
 
-```bash
-composer audit
-```
+- Peta struktur proyek, alur request, autentikasi OIDC, dan matriks RBAC siap presentasi: [STRUKTUR_PROYEK.md](STRUKTUR_PROYEK.md).
+- Panduan spesifikasi & serah terima awal: folder `docs/` (`00`–`05`).
 
-### NPM Audit
+---
 
-NPM Audit adalah perintah NPM yang digunakan untuk memeriksa keamanan paket NodeJS yang terinstal di proyek.
-
-```bash
-npm audit --audit-level=moderate
-```
-
-### Laravel Pint
-
-Laravel pint untuk memeriksa dan memperbaiki format kode PHP secara otomatis.
-
-#### Install Laravel Pint
+## Perintah Pengembangan & Pengujian Lokal
 
 ```bash
-composer require laravel/pint --dev
+# 1. Jalankan server Laravel & Vite
+php artisan serve --host=127.0.0.1 --port=8000
+npm run dev
+
+# 2. Build aset produksi
+npm run build
+
+# 3. Pemeriksaan kualitas kode & pengujian
+npx eslint resources/js/himasti resources/js/pages/himasti resources/js/app.jsx --format table
+php -d memory_limit=512M vendor/bin/phpstan analyse app/Http/Controllers/Himasti app/Services/Sdi app/Services/ImageUploadService.php
+php vendor/bin/pint --test app/Http/Controllers/Himasti
+php artisan test --filter="HimastiSrsTest|SdiIntegrationTest"
 ```
 
-#### Melakukan perbaikan format kode PHP
+---
+
+## Cara Menjalankan dengan Docker
+
+### 1. Prasyarat & Konfigurasi Environment
+Pastikan Docker Engine / Docker Desktop beserta `docker compose` sudah terpasang. Jangan pernah menyimpan secret asli (`APP_KEY`, `DB_PASSWORD`, `OIDC_CLIENT_SECRET`, `USERS_SERVICE_TOKEN`) ke dalam Git.
 
 ```bash
-vendor/bin/pint
+cp .env.example .env
 ```
 
-### Eslint
+Isi minimal variabel berikut di `.env`:
+- `DB_PASSWORD`: password PostgreSQL untuk layanan `db`
+- `APP_KEY`: buat dengan `php artisan key:generate` (atau setelah container naik: `docker compose exec app php artisan key:generate --show`)
+- Kredensial `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, dan `USERS_SERVICE_TOKEN` bila `OIDC_ENABLED=true`
 
-ESLint adalah tools analisis kode statis untuk JavaScript dan TypeScript yang berfungsi mendeteksi error, menjaga konsistensi style, dan menerapkan best practices dalam penulisan kode
+### 2. Port & Volume Persisten
+- **Port HTTP Aplikasi**: `8080` (`http://localhost:8080`)
+- **Port PostgreSQL Internal**: `5432` (antar-container pada network Compose)
+- **Volume Persisten**:
+  - `himasti_pgdata` -> data PostgreSQL (`/var/lib/postgresql/data`)
+  - `himasti_storage` -> file unggahan lokal (`/var/www/html/storage/app`)
+
+### 3. Build, Jalankan & Inisialisasi Database
 
 ```bash
-npx eslint . --format table
+# Build image aplikasi (multi-stage: Vite + Composer + PHP 8.4 FPM/Nginx non-root)
+docker compose build
+
+# Jalankan layanan app + PostgreSQL di background
+docker compose up -d
+
+# Jalankan migrasi & seeder awal (sekali saat database baru dibuat)
+docker compose exec app php artisan migrate --force --seed
 ```
 
-#### Melakukan pengecekan format kode PHP
+### 4. Memeriksa Container Berjalan dengan Benar
 
 ```bash
-vendor/bin/pint --test
+# Pastikan status container `healthy`
+docker compose ps
+
+# Cek endpoint health check bawaan Laravel (/up)
+curl -f http://localhost:8080/up
+
+# Pantau log aplikasi & database bila diperlukan
+docker compose logs -f app
 ```
-
-### Larastan
-
-Larastan adalah static code analysis tool yang menganalisis kode PHP Laravel tanpa harus menjalankannya.
-
-#### Membuatuhkan file: phpstan.neon
-
-```bash
-includes:
-    - ./vendor/larastan/larastan/extension.neon
-
-parameters:
-    level: 8 # Level 1 - 8 (unstrict - strict)
-    paths:
-        - app
-        - routes
-```
-
-#### Install Larastan
-
-```bash
-composer require --dev larastan/larastan
-```
-
-#### Melakukan Analisis dengan Larastan
-
-```bash
-vendor/bin/phpstan analyse
-```
-
-### Testing Coverage
-
-Testing Coverage untuk melakukan pengujian yang mencakup semua kemungkinan pada kode program yang dibuat guna mengurangi kemungkinan bug yang akan tejadi pada saat sudah di production.
-
-#### Melakukan Pengujian dengan Coverage
-
-```bash
-php artisan test --coverage
-```
-
-### Melakukan Pengujian Spesifik
-
-```bash
-# php artisan test PATH_FILE_TEST
-php artisan test tests/Feature/Livewire/Auth/LoginLivewireTest.php
-
-php artisan test tests/Unit/Middleware/HandleInertiaRequestsTest.php
-
-php artisan test tests/Feature/Controllers/Home/HomeControllerTest.php
-
-php artisan test tests/Feature/Controllers/Auth/AuthControllerTest.php
-
-php artisan test tests/Feature/Controllers/HakAkses/HakAksesControllerTest.php
-```
-
-## Catatan Syntax
-
-```bash
-# 🎯 TYPE DEFINITIONS (TypeScript Support)
-npm i --save-dev @types/react
-
-# 🎨 UI COMPONENTS (shadcn/ui)
-npx shadcn@latest add checkbox
-npx shadcn@latest add tabs
-
-# 🔗 LARAVEL ZIGGY (Route Helper)
-php artisan ziggy:generate resources/js/ziggy.js
-
-# 🔧 ESLINT & CODE QUALITY
-
-# Core ESLint dan plugins
-npm install -D eslint-plugin-react eslint-plugin-react-hooks eslint-plugin-unused-imports @eslint/js globals
-
-# Babel parser dan preset
-npm install -D @babel/eslint-parser
-npm install -D @babel/preset-react
-
-# Formatter dan additional plugins
-npm install -D eslint-formatter-table
-npm install eslint-plugin-react-hooks --save-dev
-npm install --save-dev @eslint/js eslint-plugin-react eslint-plugin-react-hooks
-```
-
-## Template Tests
-
-```php
-<?php
-
-namespace Tests\Unit;
-
-use PHPUnit\Framework\Attributes\Test;
-use Tests\TestCase;
-
-class ToolsHelperTest extends TestCase
-{
-    #[Test]
-    public function contoh_format_pengujian()
-    {
-        // -------------------------------------
-        // Arrange (Persiapan)
-        // -------------------------------------
-        $nilai1 = 10;
-        $nilai2 = 20;
-        $expected = 30;
-
-        // -------------------------------------
-        // Act (Aksi)
-        // -------------------------------------
-        $hasil = $nilai1 + $nilai2;
-
-        // -------------------------------------
-        // Assert (Verifikasi)
-        // -------------------------------------
-        $this->assertEquals($expected, $hasil);
-    }
-}
-
-// Template website lama

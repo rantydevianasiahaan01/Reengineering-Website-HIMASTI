@@ -2,145 +2,114 @@
 
 namespace App\Http\Middleware;
 
-use App\Helper\AuthorizationHelper;
-use App\Helper\ToolsHelper;
-use App\Http\Api\UserApi;
-use App\Models\Division;
-use App\Models\OrganizationProfile;
-use App\Services\SettingService;
+use App\Models\AkunPengurus;
+use App\Models\Anggota;
+use App\Models\PengaturanSitus;
+use App\Models\SiteSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
-use Throwable;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
         return [
             ...parent::share($request),
-            'auth' => fn () => $request->attributes->get('auth'),
-            'adminNavigation' => fn () => AuthorizationHelper::getAdminNavigation($request->attributes->get('auth')),
-            'publicAuth' => fn () => $this->resolvePublicAuth($request),
-            'publicNavigation' => fn () => [
-                'items' => $this->resolvePublicNavigationItems(),
-            ],
-            'publicIdentity' => fn () => app(SettingService::class)->getPublicIdentity(OrganizationProfile::query()->orderBy('id')->first()),
-            'publicProfileMeta' => fn () => OrganizationProfile::query()
-                ->select([
-                    'organization_name',
-                    'short_name',
-                    'logo',
-                    'address',
-                    'email',
-                    'phone',
-                    'instagram_url',
-                    'youtube_url',
-                ])
-                ->orderBy('id')
-                ->first(),
+            'site' => fn () => $this->resolveSite(),
+            'contactSettings' => fn () => SiteSetting::allCached(),
+            'currentAnggota' => fn () => $this->resolveAnggota($request),
+            'currentPengurus' => fn () => $this->resolvePengurus($request),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'appName' => config('app.name'),
+            'csrfToken' => fn () => csrf_token(),
+            'appName' => config('app.name', 'Website HIMASTI IT Del'),
+            'currentYear' => (int) date('Y'),
         ];
     }
 
-    private function resolvePublicAuth(Request $request): ?array
+    private function resolveSite(): array
     {
-        if ($request->attributes->has('publicAuthResolved')) {
-            $cached = $request->attributes->get('publicAuthResolved');
-
-            return is_array($cached) ? $cached : null;
-        }
-
-        $auth = $request->attributes->get('auth');
-        if ($auth && isset($auth->username)) {
-            $resolved = [
-                'username' => $auth->username,
-                'canAccessAdmin' => AuthorizationHelper::canAccessAdminArea($auth),
-            ];
-            $request->attributes->set('publicAuthResolved', $resolved);
-
-            return $resolved;
-        }
-
-        $authToken = ToolsHelper::getAuthToken();
-        if ($authToken === '') {
-            $request->attributes->set('publicAuthResolved', null);
-
-            return null;
-        }
-
         try {
-            $response = UserApi::getMe($authToken);
-            $user = $response->data->user ?? null;
-
-            if (! $user || ! isset($user->username)) {
-                $request->attributes->set('publicAuthResolved', null);
-
-                return null;
+            if (Schema::hasTable('pengaturan_situs')) {
+                $s = PengaturanSitus::aktif();
+                return [
+                    'nama_situs' => $s->nama_situs ?: 'HIMASTI IT Del',
+                    'logo_url' => $s->image_url ?: asset('img/himasti-logo.png'),
+                    'tentang' => $s->tentang,
+                    'visi' => $s->visi,
+                    'misi' => $s->misi,
+                    'no_whatsapp_store' => $s->no_whatsapp_store,
+                ];
             }
-
-            $resolved = [
-                'username' => $user->username,
-                'canAccessAdmin' => AuthorizationHelper::hasAdminUsernamePrefix($user->username),
-            ];
-            $request->attributes->set('publicAuthResolved', $resolved);
-
-            return $resolved;
-        } catch (Throwable) {
-            $request->attributes->set('publicAuthResolved', null);
-
-            return null;
-        }
-    }
-
-    private function resolvePublicNavigationItems(): array
-    {
-        $divisions = Division::query()
-            ->where('is_active', true)
-            ->orderBy('order_number')
-            ->get(['id', 'name', 'slug']);
-
-        if ($divisions->isNotEmpty()) {
-            return $divisions
-                ->map(fn (Division $division) => [
-                    'label' => $division->name,
-                    'href' => route('public.division.show', $division->slug),
-                ])
-                ->all();
+        } catch (\Throwable $e) {
+            // fallback
         }
 
         return [
-            ['label' => 'BPH Inti', 'href' => null],
-            ['label' => 'MPH', 'href' => null],
+            'nama_situs' => 'HIMASTI IT Del',
+            'logo_url' => asset('img/himasti-logo.png'),
+            'tentang' => null,
+            'visi' => null,
+            'misi' => null,
+            'no_whatsapp_store' => null,
+        ];
+    }
+
+    private function resolveAnggota(Request $request): ?array
+    {
+        $id = $request->session()->get('anggota_id');
+        if (! $id) {
+            return null;
+        }
+        $a = Anggota::with('kelas')->find($id);
+        if (! $a) {
+            return null;
+        }
+        return [
+            'id' => $a->id,
+            'nim' => $a->nim,
+            'nama' => $a->nama,
+            'angkatan' => $a->angkatan,
+            'kelas' => $a->kelas?->kode,
+            'program_studi' => $a->program_studi,
+            'email' => $a->email,
+            'no_hp' => $a->no_hp,
+            'bio' => $a->bio,
+            'status' => $a->status ?? Anggota::STATUS_AKTIF,
+            'image_url' => $a->image_url,
+        ];
+    }
+
+    private function resolvePengurus(Request $request): ?array
+    {
+        $id = $request->session()->get('pengurus_id');
+        if (! $id) {
+            return null;
+        }
+        $p = AkunPengurus::with('divisi')->find($id);
+        if (! $p || $p->status !== 'Aktif') {
+            return null;
+        }
+        return [
+            'id' => $p->id,
+            'nama' => $p->nama,
+            'username' => $p->username,
+            'peran' => $p->peran,
+            'divisi_id' => $p->divisi_id,
+            'divisi_nama' => $p->divisi?->nama,
+            'adalah_akademik' => $p->adalahKetuaDivisiPendidikan(),
+            'allowed_modules' => $p->allowedModules(),
+            'editable_modules' => $p->editableModules(),
         ];
     }
 }

@@ -2,26 +2,20 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Anggota;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        if (Anggota::count() === 0) {
+            $this->call(HimastiReengineeringSeeder::class);
+        }
 
-        User::query()->firstOrCreate(
-            ['email' => 'test@example.com'],
-            ['name' => 'Test User', 'password' => bcrypt('password')]
-        );
-
-        $this->call(Ifs23013AdminSeeder::class);
+        $this->call([
+            SiteSettingSeeder::class,
+            KasKelasSeeder::class,
+        ]);
     }
 }
