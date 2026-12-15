@@ -183,21 +183,24 @@ export default function Login({
                                 </div>
                             ) : (
                                 <form onSubmit={submitAnggota} className="stack" style={{ gap: "16px" }}>
+                                    <div style={{ fontSize: "12.5px", lineHeight: 1.55, color: "#475569", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "10px", padding: "10px 12px" }}>
+                                        Masuk menggunakan kredensial <strong>Akun SDI Institut Teknologi Del</strong> (NIM, username, atau email kampus).
+                                    </div>
                                     <div className="figma-login-field">
-                                        <label htmlFor="sdi_identifier">Email / NIM</label>
+                                        <label htmlFor="sdi_identifier">NIM / Username / Email SDI</label>
                                         <input
                                             id="sdi_identifier"
                                             type="text"
                                             required
                                             autoComplete="username"
                                             className="figma-login-input"
-                                            placeholder="nama@del.ac.id"
+                                            placeholder="cth. 11S24031 atau nama@del.ac.id"
                                             value={anggotaForm.data.sdi_identifier}
                                             onChange={(e) => anggotaForm.setData("sdi_identifier", e.target.value)}
                                         />
                                     </div>
                                     <div className="figma-login-field">
-                                        <label htmlFor="anggota_password">Kata sandi</label>
+                                        <label htmlFor="anggota_password">Kata sandi SDI</label>
                                         <input
                                             id="anggota_password"
                                             type="password"

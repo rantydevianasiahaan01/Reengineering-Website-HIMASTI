@@ -34,6 +34,8 @@ class AuthController extends Controller
         '14S24002' => ['nama' => 'Maruli Nababan', 'angkatan' => 2024, 'program_studi' => 'Teknik Elektro', 'email' => 'els24002@students.del.ac.id'],
     ];
 
+    private const DEMO_PASSWORDS = ['himasti123', 'sdi123', 'del123'];
+
     public function showLogin(Request $request)
     {
         $tab = $request->query('tab', 'anggota');
@@ -336,48 +338,176 @@ class AuthController extends Controller
             'sdi_identifier' => ['required', 'string', 'max:120'],
             'password' => ['required', 'string', 'max:120'],
         ], [
-            'sdi_identifier.required' => 'NIM atau email SDI wajib diisi.',
+            'sdi_identifier.required' => 'NIM, username, atau email SDI wajib diisi.',
             'password.required' => 'Kata sandi SDI wajib diisi.',
         ]);
 
         $idRaw = trim($data['sdi_identifier']);
-        $idUpper = strtoupper($idRaw);
+        $password = (string) $data['password'];
 
-        $sdiRecord = null;
-        if (isset(self::SDI_DIRECTORY[$idUpper])) {
-            $sdiRecord = array_merge(['nim' => $idUpper], self::SDI_DIRECTORY[$idUpper]);
-        } else {
-            foreach (self::SDI_DIRECTORY as $nim => $info) {
-                if (strcasecmp($info['email'], $idRaw) === 0 || strcasecmp(explode('@', $info['email'])[0], $idRaw) === 0) {
-                    $sdiRecord = array_merge(['nim' => $nim], $info);
-                    break;
-                }
+        // Mode demo lokal (tidak aktif di produksi): hanya untuk pengujian offline.
+        if ($this->demoLoginAllowed() && in_array($password, self::DEMO_PASSWORDS, true)) {
+            $demoRecord = $this->resolveDemoSdiRecord($idRaw);
+            if ($demoRecord !== null) {
+                return $this->loginDemoAnggota($request, $demoRecord);
             }
         }
 
-        if (! $sdiRecord) {
-            $existing = Anggota::where('nim', $idUpper)->orWhere('email', $idRaw)->first();
-            if ($existing) {
-                $sdiRecord = [
-                    'nim' => $existing->nim,
-                    'nama' => $existing->nama,
-                    'angkatan' => $existing->angkatan,
-                    'program_studi' => $existing->program_studi,
-                    'email' => $existing->email,
-                ];
+        try {
+            $login = $this->usersClient->loginWithIdentifier($idRaw, $password);
+        } catch (ServiceUsersException $e) {
+            $status = (int) $e->getCode();
+            Log::info('Login kredensial SDI ditolak', [
+                'identifier' => $idRaw,
+                'status' => $status,
+                'message' => $e->getMessage(),
+            ]);
+
+            if ($status === 429) {
+                return $this->failedAnggotaLogin($request, $idRaw, 'Terlalu banyak percobaan login ke SDI IT Del. Silakan coba lagi beberapa saat lagi.');
             }
+
+            if (($status >= 400 && $status < 500) || $e->apiStatus === 'fail') {
+                return $this->failedAnggotaLogin($request, $idRaw, 'Akun SDI atau kata sandi tidak sesuai. Silakan periksa kembali data masuk Anda.');
+            }
+
+            return $this->failedAnggotaLogin($request, $idRaw, 'Layanan autentikasi SDI IT Del sedang tidak dapat diproses. Silakan coba beberapa saat lagi.');
+        } catch (\Throwable $e) {
+            Log::warning('Login kredensial SDI gagal', ['reason' => $e->getMessage()]);
+
+            return $this->failedAnggotaLogin($request, $idRaw, 'Layanan autentikasi SDI IT Del sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.');
         }
 
-        if (! $sdiRecord || ! in_array($data['password'], ['himasti123', 'sdi123', 'del123'], true)) {
+        $token = trim((string) ($login['data']['token'] ?? $login['token'] ?? ''));
+        if ($token === '') {
+            return $this->failedAnggotaLogin($request, $idRaw, 'Respons autentikasi SDI tidak menyertakan token akses. Silakan coba lagi.');
+        }
+
+        $redirectTo = $this->sanitizeInternalRedirect($request->input('redirect'));
+
+        // Simpan token sementara; token ini belum tentu bisa dipakai sebelum TOTP diverifikasi.
+        $request->session()->put('sdi_pending_login', [
+            'token' => $token,
+            'identifier' => $idRaw,
+            'redirect' => $redirectTo,
+            'created_at' => time(),
+        ]);
+        $request->session()->save();
+
+        $requiresTotp = (bool) ($login['require_totp'] ?? $login['data']['require_totp'] ?? false);
+        if ($requiresTotp) {
+            return redirect()->route('auth.sdi_totp');
+        }
+
+        try {
+            $serviceUser = $this->usersClient->me($token);
+        } catch (ServiceUsersException $e) {
+            if (in_array($e->getCode(), [401, 403], true)) {
+                return redirect()->route('auth.sdi_totp');
+            }
+
+            Log::warning('Profil SDI gagal diambil setelah login', [
+                'identifier' => $idRaw,
+                'status' => $e->getCode(),
+            ]);
+
+            return $this->failedAnggotaLogin($request, $idRaw, 'Login SDI berhasil, namun profil akun tidak dapat diambil. Silakan coba lagi.');
+        }
+
+        if ($serviceUser === []) {
+            return redirect()->route('auth.sdi_totp');
+        }
+
+        return $this->completeSdiLogin($request, $serviceUser, $token, $redirectTo);
+    }
+
+    public function showSdiTotp(Request $request)
+    {
+        $pending = $this->pendingSdiLogin($request);
+        if ($pending === null) {
             return redirect()->route('login', ['tab' => 'anggota'])
-                ->withInput($request->only('sdi_identifier'))
-                ->with('error', 'Akun SDI atau kata sandi tidak sesuai. Silakan periksa kembali data masuk Anda.');
+                ->with('error', 'Sesi login SDI tidak ditemukan atau sudah kedaluwarsa. Silakan masuk kembali.');
         }
 
+        $qrCode = $pending['qr_code'] ?? null;
+        if (! is_string($qrCode) || trim($qrCode) === '') {
+            $qrCode = null;
+            try {
+                $setup = $this->usersClient->totpSetup((string) $pending['token']);
+                $candidate = $setup['qrCode'] ?? $setup['qrcode'] ?? $setup['qr_code'] ?? null;
+                if (is_string($candidate) && trim($candidate) !== '') {
+                    $qrCode = trim($candidate);
+                    $pending['qr_code'] = $qrCode;
+                    $request->session()->put('sdi_pending_login', $pending);
+                }
+            } catch (ServiceUsersException $e) {
+                // Akun yang sudah punya TOTP biasanya tidak mendapat QR baru; cukup minta kode.
+                Log::info('Penyiapan TOTP tidak tersedia, lanjut verifikasi kode', ['reason' => $e->getMessage()]);
+            } catch (\Throwable $e) {
+                Log::warning('Penyiapan TOTP gagal', ['reason' => $e->getMessage()]);
+            }
+        }
+
+        return Inertia::render('himasti/Auth/SdiTotp', [
+            'identifier' => (string) ($pending['identifier'] ?? ''),
+            'qrCode' => $qrCode,
+        ]);
+    }
+
+    public function verifySdiTotp(Request $request)
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'regex:/^[0-9]{6}$/'],
+        ], [
+            'code.required' => 'Kode TOTP wajib diisi.',
+            'code.regex' => 'Kode TOTP harus terdiri dari 6 digit.',
+        ]);
+
+        $pending = $this->pendingSdiLogin($request);
+        if ($pending === null) {
+            return redirect()->route('login', ['tab' => 'anggota'])
+                ->with('error', 'Sesi login SDI tidak ditemukan atau sudah kedaluwarsa. Silakan masuk kembali.');
+        }
+
+        try {
+            $this->usersClient->totpVerify((string) $pending['token'], $data['code']);
+            $serviceUser = $this->usersClient->me((string) $pending['token']);
+        } catch (ServiceUsersException $e) {
+            if (in_array($e->getCode(), [400, 401, 403, 422], true)) {
+                return redirect()->route('auth.sdi_totp')
+                    ->with('error', 'Kode TOTP tidak valid atau sudah kedaluwarsa. Silakan coba lagi.');
+            }
+
+            Log::warning('Verifikasi TOTP SDI gagal', ['reason' => $e->getMessage()]);
+
+            return redirect()->route('auth.sdi_totp')
+                ->with('error', 'Verifikasi TOTP tidak dapat diproses saat ini. Silakan coba lagi.');
+        } catch (\Throwable $e) {
+            Log::warning('Verifikasi TOTP SDI error', ['reason' => $e->getMessage()]);
+
+            return redirect()->route('auth.sdi_totp')
+                ->with('error', 'Verifikasi TOTP tidak dapat diproses saat ini. Silakan coba lagi.');
+        }
+
+        if ($serviceUser === []) {
+            return redirect()->route('auth.sdi_totp')
+                ->with('error', 'Profil akun SDI belum dapat diambil setelah verifikasi. Silakan coba lagi.');
+        }
+
+        $redirectTo = $this->sanitizeInternalRedirect($pending['redirect'] ?? null);
+
+        return $this->completeSdiLogin($request, $serviceUser, (string) $pending['token'], $redirectTo);
+    }
+
+    /**
+     * @param  array<string, mixed>  $sdiRecord
+     */
+    private function loginDemoAnggota(Request $request, array $sdiRecord)
+    {
         if (strcasecmp($sdiRecord['program_studi'], 'Informatika') !== 0) {
             return redirect()->route('login', ['tab' => 'anggota'])
                 ->withInput($request->only('sdi_identifier'))
-                ->with('error', 'Akses ditolak: Portal Anggota HIMASTI hanya dapat diakses oleh mahasiswa Program Studi Informatika IT Del. Prodi terdeteksi: ' . $sdiRecord['program_studi'] . '.');
+                ->with('error', 'Akses ditolak: Portal Anggota HIMASTI hanya dapat diakses oleh mahasiswa Program Studi Informatika IT Del. Prodi terdeteksi: '.$sdiRecord['program_studi'].'.');
         }
 
         $anggota = Anggota::where('nim', $sdiRecord['nim'])->first();
@@ -386,7 +516,7 @@ class AuthController extends Controller
             if (! $anggota->adalahAktif()) {
                 return redirect()->route('login', ['tab' => 'anggota'])
                     ->withInput($request->only('sdi_identifier'))
-                    ->with('error', 'Akses Portal Anggota hanya diperuntukkan bagi Anggota berstatus Aktif. Status keanggotaan Anda saat ini: ' . $anggota->status . '.');
+                    ->with('error', 'Akses Portal Anggota hanya diperuntukkan bagi Anggota berstatus Aktif. Status keanggotaan Anda saat ini: '.$anggota->status.'.');
             }
             $anggota->update([
                 'nama' => $sdiRecord['nama'],
@@ -416,8 +546,215 @@ class AuthController extends Controller
         $request->session()->forget('anggota_login_redirect');
 
         $targetUrl = $redirectTo ?: route('portal.dashboard');
+
         return redirect()->to($targetUrl)
-            ->with('success', 'Selamat datang, ' . $anggota->nama . ' (' . $anggota->nim . ').');
+            ->with('success', 'Selamat datang, '.$anggota->nama.' ('.$anggota->nim.').');
+    }
+
+    /**
+     * @param  array<string, mixed>  $serviceUser
+     */
+    private function completeSdiLogin(Request $request, array $serviceUser, string $accessToken, ?string $redirectTo = null)
+    {
+        try {
+            $anggota = $this->provisionAnggotaFromServiceUser($serviceUser);
+        } catch (\RuntimeException $e) {
+            $request->session()->forget('sdi_pending_login');
+
+            return redirect()->route('login', ['tab' => 'anggota'])
+                ->with('error', $e->getMessage());
+        }
+
+        $redirectTo = $redirectTo
+            ?? $this->sanitizeInternalRedirect($request->session()->get('anggota_login_redirect'));
+
+        $request->session()->regenerate();
+        $request->session()->forget(['pengurus_id', 'sdi_pending_login', 'anggota_login_redirect']);
+        $request->session()->put('anggota_id', $anggota->id);
+
+        if ($accessToken !== '') {
+            $request->session()->put('oidc_access_token', $accessToken);
+        }
+
+        $targetUrl = $redirectTo ?: route('portal.dashboard');
+
+        return redirect()->to($targetUrl)
+            ->with('success', 'Selamat datang, '.$anggota->nama.' ('.$anggota->nim.').');
+    }
+
+    /**
+     * @param  array<string, mixed>  $serviceUser
+     */
+    private function provisionAnggotaFromServiceUser(array $serviceUser): Anggota
+    {
+        $username = trim((string) ($serviceUser['username'] ?? ''));
+        $email = mb_strtolower(trim((string) ($serviceUser['email'] ?? '')));
+        $nim = strtoupper(trim((string) ($serviceUser['nim'] ?? '')));
+
+        if ($nim === '' && preg_match('/^[0-9]{2}[A-Z][0-9]{4,}$/i', $username)) {
+            $nim = strtoupper($username);
+        }
+
+        if ($nim === '' && $email !== '') {
+            $byEmail = Anggota::whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($byEmail) {
+                $nim = strtoupper(trim((string) $byEmail->nim));
+            }
+        }
+
+        $alias = isset($serviceUser['alias']) ? trim((string) $serviceUser['alias']) : null;
+
+        [$eligible, $rejectReason] = $this->anggotaSyncService->checkInformatikaEligibility(
+            [],
+            [],
+            $serviceUser,
+            $nim,
+            $username,
+            $alias
+        );
+
+        if (! $eligible) {
+            throw new \RuntimeException($rejectReason);
+        }
+
+        if ($nim === '') {
+            throw new \RuntimeException('Data NIM tidak ditemukan pada akun SDI Anda sehingga akses ke Portal Anggota tidak dapat diproses.');
+        }
+
+        $nama = trim((string) ($serviceUser['name'] ?? ''));
+        if ($nama === '') {
+            $nama = $username !== '' ? $username : $nim;
+        }
+
+        if ($email === '') {
+            $email = mb_strtolower($username !== '' ? $username : $nim).'@students.del.ac.id';
+        }
+
+        $angkatan = $this->anggotaSyncService->resolveAngkatan([], [], $serviceUser, $nim);
+        $sdiPhoto = trim((string) ($serviceUser['photo'] ?? ''));
+        $noHp = trim((string) ($serviceUser['whatsapp'] ?? ''));
+
+        $anggota = Anggota::where('nim', $nim)->first();
+        if (! $anggota && $email !== '') {
+            $anggota = Anggota::whereRaw('LOWER(email) = ?', [$email])->first();
+        }
+
+        if ($anggota) {
+            if (! $anggota->adalahAktif()) {
+                throw new \RuntimeException('Akses Portal Anggota hanya diperuntukkan bagi Anggota berstatus Aktif. Status keanggotaan Anda saat ini: '.$anggota->status.'.');
+            }
+
+            $updates = [
+                'nim' => $nim,
+                'nama' => $nama,
+                'angkatan' => $angkatan,
+                'program_studi' => 'Informatika',
+                'email' => $email,
+                'terakhir_login' => Carbon::now(),
+            ];
+
+            if ($noHp !== '' && trim((string) ($anggota->no_hp ?? '')) === '') {
+                $updates['no_hp'] = $noHp;
+            }
+
+            if ($this->anggotaSyncService->shouldSyncExternalPhoto($anggota->foto, $sdiPhoto)) {
+                $updates['foto'] = $sdiPhoto;
+            }
+
+            $anggota->update($updates);
+        } else {
+            $createData = [
+                'nim' => $nim,
+                'nama' => $nama,
+                'angkatan' => $angkatan,
+                'program_studi' => 'Informatika',
+                'email' => $email,
+                'no_hp' => $noHp !== '' ? $noHp : null,
+                'status' => Anggota::STATUS_AKTIF,
+                'terakhir_login' => Carbon::now(),
+            ];
+
+            if ($this->anggotaSyncService->shouldSyncExternalPhoto(null, $sdiPhoto)) {
+                $createData['foto'] = $sdiPhoto;
+            }
+
+            $anggota = Anggota::create($createData);
+        }
+
+        return $anggota;
+    }
+
+    private function demoLoginAllowed(): bool
+    {
+        if (! app()->environment(['local', 'testing'])) {
+            return false;
+        }
+
+        return (bool) config('services.users_service.allow_demo_login', true);
+    }
+
+    /**
+     * @return array{nim: string, nama: string, angkatan: int|string, program_studi: string, email: string}|null
+     */
+    private function resolveDemoSdiRecord(string $idRaw): ?array
+    {
+        $idUpper = strtoupper($idRaw);
+
+        if (isset(self::SDI_DIRECTORY[$idUpper])) {
+            return array_merge(['nim' => $idUpper], self::SDI_DIRECTORY[$idUpper]);
+        }
+
+        foreach (self::SDI_DIRECTORY as $nim => $info) {
+            if (strcasecmp($info['email'], $idRaw) === 0 || strcasecmp(explode('@', $info['email'])[0], $idRaw) === 0) {
+                return array_merge(['nim' => $nim], $info);
+            }
+        }
+
+        $existing = Anggota::where('nim', $idUpper)
+            ->orWhereRaw('LOWER(email) = ?', [mb_strtolower($idRaw)])
+            ->first();
+
+        if (! $existing) {
+            return null;
+        }
+
+        return [
+            'nim' => $existing->nim,
+            'nama' => $existing->nama,
+            'angkatan' => $existing->angkatan,
+            'program_studi' => $existing->program_studi,
+            'email' => $existing->email,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function pendingSdiLogin(Request $request): ?array
+    {
+        $pending = $request->session()->get('sdi_pending_login');
+
+        if (! is_array($pending) || empty($pending['token'])) {
+            return null;
+        }
+
+        if ((time() - (int) ($pending['created_at'] ?? 0)) > 600) {
+            $request->session()->forget('sdi_pending_login');
+
+            return null;
+        }
+
+        return $pending;
+    }
+
+    private function failedAnggotaLogin(Request $request, string $identifier, string $message)
+    {
+        Log::debug('Login anggota gagal', ['identifier' => $identifier]);
+        $request->session()->forget('sdi_pending_login');
+
+        return redirect()->route('login', ['tab' => 'anggota'])
+            ->withInput($request->only('sdi_identifier'))
+            ->with('error', $message);
     }
 
     public function loginPengurus(Request $request)
@@ -523,7 +860,7 @@ class AuthController extends Controller
                 $akun->catatLog('Login dan Akun', 'Logout Pengurus', "Pengurus {$akun->username} keluar dari sistem.");
             }
         }
-        $request->session()->forget(['anggota_id', 'pengurus_id', 'oidc_access_token', 'oidc_auth']);
+        $request->session()->forget(['anggota_id', 'pengurus_id', 'oidc_access_token', 'oidc_auth', 'sdi_pending_login']);
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

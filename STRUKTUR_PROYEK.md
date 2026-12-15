@@ -128,8 +128,12 @@ Browser / Pengguna
 1. **Anggota Aktif (`/auth/openid/redirect` -> `/sso/callback`)**:
    - Server membuat `state`, `nonce`, dan `code_verifier` (`PKCE S256`) lalu menyimpan ke session sebelum redirect ke IdP SDI (`https://sdi.del.ac.id/api/openId`).
    - Saat callback, server menukar `code` -> token, memverifikasi signature JWT `id_token` via JWKS IdP, mengambil profil `/userinfo` (dan `/users/me`), memvalidasi mahasiswa S1 Informatika (`11S*` / `ifs*`), melakukan *JIT provisioning* ke tabel `anggota` (`Aktif`), menolak akun `Tidak Aktif` / `Alumni`, lalu menetapkan session `anggota_id`.
-   - Mode lokal/pengembangan (`OIDC_ENABLED=false`) tetap tersedia di `/login/anggota` untuk pengujian offline.
-2. **Pengurus (`/login/pengurus`)**:
+   - Jalur ini hanya aktif jika `OIDC_ENABLED=true` dan client OIDC HIMASTI sudah terdaftar di SDI.
+2. **Anggota via kredensial SDI (`POST /login/anggota`)** — dipakai saat `OIDC_ENABLED=false`:
+   - Server memanggil `POST /auth/login` Service Users API dengan username SDI (NIM Informatika `11Sxxxxx` dipetakan ke username `ifsxxxxx`, email dipetakan ke bagian sebelum `@`) + kata sandi SDI, lalu mengambil profil dari `GET /users/me`.
+   - Jika akun memerlukan 2FA, pengguna diarahkan ke `/login/sdi-totp` untuk penyiapan (`/auth/totp/setup`) dan verifikasi (`/auth/totp/verify`) kode 6 digit.
+   - Hanya mahasiswa S1 Informatika berstatus `Aktif` yang diprovisikan/diperbarui ke tabel `anggota`. Mode demo lokal (`himasti123`/`sdi123`/`del123`) hanya aktif saat `APP_ENV=local/testing`.
+3. **Pengurus (`/login/pengurus`)**:
    - Autentikasi lokal terhadap tabel `akun_pengurus` menggunakan `username` + `Hash::check` (`password_hash`), dilengkapi pembatasan percobaan gagal (`gagal_login` & `dikunci_sampai`).
 
 ---
