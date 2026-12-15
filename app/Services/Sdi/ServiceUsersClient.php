@@ -6,8 +6,9 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Client Service Users API IT Del (Read-Only).
- * Membungkus 12 endpoint read-only dengan wrapper standar { status, message, data }.
+ * Client Service Users API IT Del.
+ * Membungkus endpoint profil read-only serta autentikasi kredensial SDI + TOTP
+ * dengan wrapper standar { status, message, data }.
  */
 class ServiceUsersClient
 {
@@ -19,6 +20,106 @@ class ServiceUsersClient
     public function hasServiceToken(): bool
     {
         return trim((string) config('services.users_service.token', '')) !== '';
+    }
+
+    /**
+     * Autentikasi kredensial Akun SDI melalui Service Users API.
+     * Endpoint ini menerima username SDI; gunakan {@see loginWithIdentifier()}
+     * bila pengguna memasukkan NIM/email.
+     * Respons dikembalikan utuh karena dapat memuat flag `require_totp`.
+     *
+     * @return array<string, mixed>
+     */
+    public function login(string $username, string $password): array
+    {
+        return $this->sendJson('POST', '/auth/login', [
+            'system_id' => trim((string) config('services.users_service.system_id', 'himasti')),
+            'platform' => 'web',
+            'info' => 'Portal Anggota HIMASTI',
+            'username' => trim($username),
+            'password' => $password,
+        ], '', true);
+    }
+
+    /**
+     * Login dengan identifier yang ramah pengguna (NIM/username/email).
+     *
+     * Endpoint `/auth/login` SDI hanya menerima username, sehingga NIM Informatika
+     * (`11Sxxxxx`) dipetakan ke username `ifsxxxxx` dan email dipetakan ke bagian
+     * sebelum `@`. Bila pemetaan tidak berhasil, identifier asli tetap dicoba.
+     *
+     * @return array<string, mixed>
+     */
+    public function loginWithIdentifier(string $identifier, string $password): array
+    {
+        $identifier = trim($identifier);
+        $candidates = [$identifier];
+
+        $local = str_contains($identifier, '@')
+            ? strtolower(trim((string) strstr($identifier, '@', true)))
+            : '';
+
+        if ($local !== '') {
+            array_unshift($candidates, $local);
+        }
+
+        foreach (array_values($candidates) as $candidate) {
+            if (preg_match('/^11S([0-9]{5,})$/i', $candidate, $m)) {
+                array_unshift($candidates, 'ifs' . $m[1]);
+            }
+        }
+
+        $candidates = array_values(array_unique(array_filter(
+            $candidates,
+            fn (string $value): bool => $value !== ''
+        )));
+
+        $lastError = null;
+
+        foreach ($candidates as $candidate) {
+            try {
+                return $this->login($candidate, $password);
+            } catch (ServiceUsersException $e) {
+                $lastError = $e;
+
+                // Hanya lanjut ke kandidat berikutnya jika user tidak ditemukan.
+                if ((int) $e->getCode() !== 404) {
+                    throw $e;
+                }
+            }
+        }
+
+        throw $lastError ?? new ServiceUsersException('Data user tidak ditemukan.', 404, 'fail');
+    }
+
+    /**
+     * GET /auth/login/info — Informasi sesi login pemilik token.
+     *
+     * @return array<string, mixed>
+     */
+    public function loginInfo(string $token): array
+    {
+        return $this->sendJson('GET', '/auth/login/info', [], $token);
+    }
+
+    /**
+     * POST /auth/totp/setup — Ambil QR Code penyiapan TOTP untuk token login sementara.
+     *
+     * @return array<string, mixed>
+     */
+    public function totpSetup(string $token): array
+    {
+        return $this->sendJson('POST', '/auth/totp/setup', [], $token);
+    }
+
+    /**
+     * POST /auth/totp/verify — Verifikasi kode TOTP 6 digit.
+     *
+     * @return array<string, mixed>
+     */
+    public function totpVerify(string $token, string $code): array
+    {
+        return $this->sendJson('POST', '/auth/totp/verify', ['code' => trim($code)], $token);
     }
 
     /**
@@ -248,6 +349,65 @@ class ServiceUsersClient
     }
 
     /**
+     * Kirim request JSON ke Service Users API.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function sendJson(
+        string $method,
+        string $path,
+        array $body = [],
+        ?string $token = null,
+        bool $fullResponse = false
+    ): array {
+        $url = $this->baseUrl() . '/' . ltrim($path, '/');
+        $timeout = max(3, (int) config('services.users_service.timeout', 10));
+
+        // `null` berarti pakai token layanan dari config; string kosong berarti tanpa Bearer.
+        $bearer = $token === null
+            ? trim((string) config('services.users_service.token', ''))
+            : trim($token);
+
+        $pending = Http::acceptJson()->timeout($timeout);
+        if ($bearer !== '') {
+            $pending = $pending->withToken($bearer);
+        }
+
+        /** @var Response $response */
+        $response = match (strtoupper($method)) {
+            'GET' => $pending->get($url),
+            'POST' => $pending->asJson()->post($url, $body),
+            default => throw new ServiceUsersException("HTTP method {$method} tidak didukung pada client Service Users.", 405, 'error'),
+        };
+
+        $json = $response->json();
+
+        if (! is_array($json)) {
+            throw new ServiceUsersException(
+                'Respons Service Users API tidak valid (HTTP ' . $response->status() . ').',
+                $response->status(),
+                $response->serverError() ? 'error' : 'fail'
+            );
+        }
+
+        $apiStatus = (string) ($json['status'] ?? ($response->successful() ? 'success' : 'error'));
+        if (! $response->successful() || $apiStatus !== 'success') {
+            throw new ServiceUsersException(
+                (string) ($json['message'] ?? 'Permintaan ke Service Users API gagal.'),
+                $response->status(),
+                $apiStatus
+            );
+        }
+
+        if ($fullResponse) {
+            return $json;
+        }
+
+        return is_array($json['data'] ?? null) ? $json['data'] : [];
+    }
+
+    /**
      * @param array{query?: array<string, mixed>, json?: array<string, mixed>} $options
      * @return array<string, mixed>
      */
@@ -267,7 +427,7 @@ class ServiceUsersClient
         $response = match (strtoupper($method)) {
             'GET' => $pending->get($url, $options['query'] ?? []),
             'POST' => $pending->asJson()->post($url, $options['json'] ?? []),
-            default => throw new ServiceUsersException("HTTP method {$method} tidak didukung pada client read-only.", 405, 'error'),
+            default => throw new ServiceUsersException("HTTP method {$method} tidak didukung pada client Service Users.", 405, 'error'),
         };
 
         $json = $response->json();

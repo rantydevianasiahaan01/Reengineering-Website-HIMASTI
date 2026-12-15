@@ -75,6 +75,10 @@ Route::get('/media/{path}', [FileDownloadController::class, 'publicMedia'])
 // =========================================================================
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login/anggota', [AuthController::class, 'loginAnggota'])->name('login.anggota');
+Route::get('/login/sdi-totp', [AuthController::class, 'showSdiTotp'])->name('auth.sdi_totp');
+Route::post('/login/sdi-totp', [AuthController::class, 'verifySdiTotp'])
+    ->middleware('throttle:10,1')
+    ->name('auth.sdi_totp.verify');
 Route::post('/login/pengurus', [AuthController::class, 'loginPengurus'])->name('login.pengurus');
 Route::get('/auth/openid/redirect', [AuthController::class, 'redirectOpenId'])->name('auth.openid.redirect');
 Route::get('/auth/openid/callback', [AuthController::class, 'callbackOpenId'])->name('auth.openid.callback');

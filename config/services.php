@@ -55,8 +55,10 @@ return [
     'users_service' => [
         'base_url' => rtrim((string) env('USERS_SERVICE_BASE_URL', env('API_USERS_URL', 'https://service-users.del.ac.id/api/v1')), '/'),
         'token' => env('USERS_SERVICE_TOKEN'),
+        'system_id' => env('USERS_SERVICE_SYSTEM_ID', 'himasti'),
         'timeout' => (int) env('USERS_SERVICE_TIMEOUT', 10),
         'informatika_prodi_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('USERS_SERVICE_INFORMATIKA_PRODI_IDS', ''))))),
+        'allow_demo_login' => filter_var(env('SDI_ALLOW_DEMO_LOGIN', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
 ];
